@@ -2,17 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>ECHOLANE</title>
 <style>
   :root {
-    --bg: #1a0f16;
-    --lane: #2b1a24;
+    --bg: #130a10;
+    --lane: #1f1118;
     --accent: #ff6fa8;
-    --accent-dim: #7a3a56;
+    --accent2: #ffd9e8;
+    --accent-dim: #5a2c40;
     --text: #fdeef3;
+    --muted: #cfa3b8;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0;
     height: 100%;
@@ -20,64 +22,118 @@
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     overflow: hidden;
+    user-select: none;
   }
   #wrap {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     height: 100%;
-    gap: 14px;
+    gap: 10px;
   }
   h1 {
     margin: 0;
-    font-size: 22px;
-    letter-spacing: 4px;
-    color: var(--accent);
+    font-size: 20px;
+    letter-spacing: 5px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
   #hud {
     display: flex;
-    gap: 24px;
-    font-size: 14px;
-    color: #cfa3b8;
+    gap: 22px;
+    font-size: 13px;
+    color: var(--muted);
+    align-items: center;
   }
-  #hud b { color: var(--text); }
+  #hud b { color: var(--text); font-variant-numeric: tabular-nums; }
+  #combo {
+    color: var(--accent);
+    font-weight: 700;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  #combo.show { opacity: 1; }
+  #stage {
+    position: relative;
+  }
   canvas {
     background: var(--lane);
     border: 2px solid var(--accent-dim);
-    border-radius: 10px;
+    border-radius: 12px;
     touch-action: none;
+    display: block;
   }
-  #msg {
-    font-size: 13px;
-    color: #cfa3b8;
-    text-align: center;
-    max-width: 320px;
-  }
-  #overlay {
-    position: fixed;
+  .screen {
+    position: absolute;
     inset: 0;
-    background: rgba(26, 15, 22, 0.92);
     display: none;
     align-items: center;
     justify-content: center;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
+    background: rgba(19, 10, 16, 0.94);
+    border-radius: 12px;
+    text-align: center;
+    padding: 20px;
   }
-  #overlay.show { display: flex; }
-  #overlay h2 { color: var(--accent); margin: 0; }
+  .screen.show { display: flex; }
+  .screen h2 {
+    color: var(--accent);
+    margin: 0;
+    font-size: 24px;
+    letter-spacing: 2px;
+  }
+  .screen p { margin: 0; color: var(--muted); font-size: 13px; max-width: 260px; line-height: 1.5; }
+  .big-score { font-size: 34px; font-weight: 800; color: var(--text); }
   button {
-    margin-top: 6px;
     background: var(--accent);
-    color: #1a0f16;
+    color: #130a10;
     border: none;
-    padding: 10px 22px;
+    padding: 11px 26px;
     border-radius: 999px;
     font-weight: 700;
     font-size: 14px;
     cursor: pointer;
+    transition: transform 0.1s;
   }
-  button:hover { opacity: 0.9; }
+  button:active { transform: scale(0.95); }
+  button.ghost {
+    background: transparent;
+    border: 1px solid var(--accent-dim);
+    color: var(--muted);
+  }
+  .legend {
+    display: flex;
+    gap: 16px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  #muteBtn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: rgba(255,255,255,0.08);
+    color: var(--muted);
+    border: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    font-size: 14px;
+    padding: 0;
+    cursor: pointer;
+    z-index: 5;
+  }
+  #footer-hint {
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+  }
 </style>
 </head>
 <body>
@@ -85,16 +141,40 @@
   <h1>ECHOLANE</h1>
   <div id="hud">
     <div>SCORE <b id="score">0</b></div>
+    <div id="combo">COMBO x<span id="comboVal">1</span></div>
     <div>BEST <b id="best">0</b></div>
   </div>
-  <canvas id="game" width="320" height="480"></canvas>
-  <div id="msg">A / D or ← / → to switch lanes. Touch: tap left or right half. Don't hit a block.</div>
-</div>
 
-<div id="overlay">
-  <h2>RUN OVER</h2>
-  <div id="finalScore" style="font-size:28px;font-weight:700;"></div>
-  <button id="retry">RUN AGAIN</button>
+  <div id="stage">
+    <canvas id="game" width="320" height="480"></canvas>
+    <button id="muteBtn">&#128266;</button>
+
+    <div class="screen show" id="startScreen">
+      <h2>ECHOLANE</h2>
+      <p>Switch lanes to dodge. Grab pink orbs for shield, slow-mo, and score multiplier. Survive.</p>
+      <div class="legend">
+        <span><i class="dot" style="background:#ff6fa8"></i>block</span>
+        <span><i class="dot" style="background:#5ad1ff"></i>shield</span>
+        <span><i class="dot" style="background:#ffe25a"></i>slow-mo</span>
+        <span><i class="dot" style="background:#9b5aff"></i>x2</span>
+      </div>
+      <button id="startBtn">PLAY</button>
+    </div>
+
+    <div class="screen" id="pauseScreen">
+      <h2>PAUSED</h2>
+      <button id="resumeBtn">RESUME</button>
+    </div>
+
+    <div class="screen" id="overScreen">
+      <h2>RUN OVER</h2>
+      <div class="big-score" id="finalScore"></div>
+      <p id="newBestMsg" style="display:none;color:var(--accent);font-weight:700;">NEW BEST</p>
+      <button id="retryBtn">RUN AGAIN</button>
+    </div>
+  </div>
+
+  <div id="footer-hint">A / D or &larr; / &rarr; to switch lanes &middot; swipe on mobile &middot; P to pause</div>
 </div>
 
 <script>
@@ -102,135 +182,412 @@
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   const LANES = 3;
-  const laneWidth = canvas.width / LANES;
-  const playerY = canvas.height - 70;
-  const playerSize = 34;
+  const W = canvas.width, H = canvas.height;
+  const laneWidth = W / LANES;
+  const playerY = H - 76;
+  const playerR = 16;
 
-  let player = { lane: 1 };
-  let blocks = [];
-  let score = 0;
-  let best = Number(localStorage.getItem('echolane_best') || 0);
-  let speed = 2.4;
-  let spawnTimer = 0;
-  let spawnEvery = 70;
-  let running = true;
-  let frame = 0;
+  const STATE = { START: 0, PLAY: 1, PAUSE: 2, OVER: 3 };
+  let state = STATE.START;
 
+  // ---------- audio ----------
+  let muted = localStorage.getItem('echolane_muted') === '1';
+  let actx = null;
+  function ac() {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    return actx;
+  }
+  function beep(freq, dur, type, gain) {
+    if (muted) return;
+    try {
+      const c = ac();
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.value = freq;
+      g.gain.value = gain || 0.08;
+      osc.connect(g);
+      g.connect(c.destination);
+      const now = c.currentTime;
+      g.gain.setValueAtTime(g.gain.value, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.start(now);
+      osc.stop(now + dur);
+    } catch (e) {}
+  }
+  function sfxMove() { beep(420, 0.06, 'square', 0.04); }
+  function sfxPickShield() { beep(660, 0.12, 'sine', 0.08); }
+  function sfxPickSlow() { beep(300, 0.18, 'sine', 0.07); }
+  function sfxPickMulti() { beep(880, 0.14, 'triangle', 0.08); }
+  function sfxHit() { beep(90, 0.3, 'sawtooth', 0.12); }
+  function sfxGameOver() {
+    beep(220, 0.25, 'sawtooth', 0.1);
+    setTimeout(() => beep(140, 0.35, 'sawtooth', 0.1), 120);
+  }
+
+  const muteBtn = document.getElementById('muteBtn');
+  function renderMute() { muteBtn.textContent = muted ? '\u{1F507}' : '\u{1F50A}'; }
+  renderMute();
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    localStorage.setItem('echolane_muted', muted ? '1' : '0');
+    renderMute();
+  });
+
+  // ---------- game state ----------
+  let player, obstacles, pickups, particles, shakeT, shakeMag;
+  let score, best, combo, comboMult, speed, frame, lastT;
+  let spawnTimer, spawnEvery;
+  let slowMoT, shieldActive, multiT, multiVal;
+
+  best = Number(localStorage.getItem('echolane_best') || 0);
   document.getElementById('best').textContent = best;
 
-  function laneX(lane) {
-    return lane * laneWidth + laneWidth / 2;
-  }
-
-  function reset() {
-    player.lane = 1;
-    blocks = [];
+  function resetState() {
+    player = { lane: 1, x: laneX(1), targetX: laneX(1) };
+    obstacles = [];
+    pickups = [];
+    particles = [];
+    shakeT = 0;
+    shakeMag = 0;
     score = 0;
-    speed = 2.4;
-    spawnTimer = 0;
-    spawnEvery = 70;
+    combo = 0;
+    comboMult = 1;
+    speed = 2.6;
     frame = 0;
-    running = true;
-    document.getElementById('overlay').classList.remove('show');
-    loop();
+    spawnTimer = 0;
+    spawnEvery = 72;
+    slowMoT = 0;
+    shieldActive = false;
+    multiT = 0;
+    multiVal = 1;
+  }
+  resetState();
+
+  function laneX(lane) { return lane * laneWidth + laneWidth / 2; }
+
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('show'));
+    if (id) document.getElementById(id).classList.add('show');
   }
 
-  function spawnBlock() {
-    const safeLane = Math.floor(Math.random() * LANES);
-    for (let l = 0; l < LANES; l++) {
-      if (l === safeLane) continue;
-      if (Math.random() < 0.55) {
-        blocks.push({ lane: l, y: -40 });
-      }
-    }
-  }
-
-  function update() {
-    frame++;
-    spawnTimer++;
-    if (spawnTimer >= spawnEvery) {
-      spawnTimer = 0;
-      spawnBlock();
-      if (spawnEvery > 34) spawnEvery -= 0.6;
-      speed += 0.03;
-    }
-
-    blocks.forEach(b => b.y += speed);
-    blocks = blocks.filter(b => b.y < canvas.height + 40);
-
-    for (const b of blocks) {
-      if (b.lane === player.lane) {
-        const by = b.y;
-        if (by + 36 > playerY - playerSize / 2 && by < playerY + playerSize / 2) {
-          running = false;
-          endRun();
-        }
-      }
-    }
-
-    score = Math.floor(frame / 6);
-  }
-
-  function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    for (let l = 1; l < LANES; l++) {
-      ctx.strokeStyle = 'rgba(255,111,168,0.15)';
-      ctx.beginPath();
-      ctx.moveTo(l * laneWidth, 0);
-      ctx.lineTo(l * laneWidth, canvas.height);
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = '#ff6fa8';
-    blocks.forEach(b => {
-      ctx.fillRect(laneX(b.lane) - 24, b.y, 48, 36);
-    });
-
-    ctx.fillStyle = '#fdeef3';
-    const px = laneX(player.lane);
-    ctx.beginPath();
-    ctx.arc(px, playerY, playerSize / 2, 0, Math.PI * 2);
-    ctx.fill();
-
-    document.getElementById('score').textContent = score;
-  }
-
-  function loop() {
-    if (!running) return;
-    update();
-    draw();
+  function startGame() {
+    resetState();
+    state = STATE.PLAY;
+    showScreen(null);
+    lastT = performance.now();
     requestAnimationFrame(loop);
   }
 
-  function endRun() {
-    if (score > best) {
+  function pauseGame() {
+    if (state !== STATE.PLAY) return;
+    state = STATE.PAUSE;
+    showScreen('pauseScreen');
+  }
+  function resumeGame() {
+    if (state !== STATE.PAUSE) return;
+    state = STATE.PLAY;
+    showScreen(null);
+    lastT = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    state = STATE.OVER;
+    sfxGameOver();
+    const isBest = score > best;
+    if (isBest) {
       best = score;
       localStorage.setItem('echolane_best', best);
       document.getElementById('best').textContent = best;
     }
     document.getElementById('finalScore').textContent = score;
-    document.getElementById('overlay').classList.add('show');
+    document.getElementById('newBestMsg').style.display = isBest ? 'block' : 'none';
+    showScreen('overScreen');
   }
 
+  // ---------- spawning ----------
+  function spawnWave() {
+    const pattern = Math.random();
+    if (pattern < 0.65) {
+      const openLane = Math.floor(Math.random() * LANES);
+      for (let l = 0; l < LANES; l++) {
+        if (l === openLane) continue;
+        obstacles.push({ lane: l, y: -40, w: 46, h: 34 });
+      }
+    } else {
+      const blockedLane = Math.floor(Math.random() * LANES);
+      obstacles.push({ lane: blockedLane, y: -40, w: 46, h: 34 });
+    }
+    if (Math.random() < 0.18) {
+      const lanes = [0, 1, 2].filter(l => !obstacles.some(o => o.y < 0 && o.lane === l));
+      if (lanes.length) {
+        const l = lanes[Math.floor(Math.random() * lanes.length)];
+        const roll = Math.random();
+        const type = roll < 0.4 ? 'shield' : roll < 0.75 ? 'slow' : 'multi';
+        pickups.push({ lane: l, y: -80, type });
+      }
+    }
+  }
+
+  // ---------- particles ----------
+  function burst(x, y, color, n, speedMul) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (1 + Math.random() * 2.5) * (speedMul || 1);
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 1,
+        decay: 0.02 + Math.random() * 0.02,
+        color,
+        r: 2 + Math.random() * 2.5
+      });
+    }
+  }
+
+  function shake(mag, t) { shakeMag = mag; shakeT = t; }
+
+  // ---------- input ----------
   function move(dir) {
-    player.lane = Math.max(0, Math.min(LANES - 1, player.lane + dir));
+    if (state !== STATE.PLAY) return;
+    const next = Math.max(0, Math.min(LANES - 1, player.lane + dir));
+    if (next !== player.lane) {
+      player.lane = next;
+      player.targetX = laneX(next);
+      sfxMove();
+    }
   }
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') move(-1);
     if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') move(1);
+    if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+      if (state === STATE.PLAY) pauseGame();
+      else if (state === STATE.PAUSE) resumeGame();
+    }
   });
 
+  let touchStartX = null;
   canvas.addEventListener('pointerdown', (e) => {
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    move(x < canvas.width / 2 ? -1 : 1);
+    touchStartX = e.clientX - rect.left;
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (touchStartX === null) return;
+    const rect = canvas.getBoundingClientRect();
+    const endX = e.clientX - rect.left;
+    const dx = endX - touchStartX;
+    if (Math.abs(dx) > 24) {
+      move(dx > 0 ? 1 : -1);
+    } else {
+      move(endX < W / 2 ? -1 : 1);
+    }
+    touchStartX = null;
   });
 
-  document.getElementById('retry').addEventListener('click', reset);
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('retryBtn').addEventListener('click', startGame);
+  document.getElementById('resumeBtn').addEventListener('click', resumeGame);
 
-  loop();
+  // ---------- update ----------
+  function update(dt) {
+    frame++;
+
+    const slowActive = slowMoT > 0;
+    if (slowActive) slowMoT -= dt;
+    const effSpeed = speed * (slowActive ? 0.45 : 1);
+
+    if (multiT > 0) {
+      multiT -= dt;
+      if (multiT <= 0) multiVal = 1;
+    }
+
+    player.x += (player.targetX - player.x) * Math.min(1, dt * 14);
+
+    spawnTimer += dt * 60;
+    if (spawnTimer >= spawnEvery) {
+      spawnTimer = 0;
+      spawnWave();
+      if (spawnEvery > 34) spawnEvery -= 0.5;
+      speed += 0.025;
+    }
+
+    obstacles.forEach(o => o.y += effSpeed * dt * 60 / 1);
+    obstacles = obstacles.filter(o => {
+      if (o.y > playerY + 60 && !o.passed) {
+        o.passed = true;
+        combo++;
+        comboMult = 1 + Math.floor(combo / 6) * 0.5;
+      }
+      return o.y < H + 60;
+    });
+
+    pickups.forEach(p => p.y += effSpeed * dt * 60 / 1);
+    pickups = pickups.filter(p => p.y < H + 60);
+
+    for (const o of obstacles) {
+      if (o.hit) continue;
+      if (o.lane === player.lane) {
+        const dy = o.y - playerY;
+        if (dy > -o.h / 2 - playerR && dy < o.h / 2 + playerR) {
+          o.hit = true;
+          if (shieldActive) {
+            shieldActive = false;
+            burst(player.x, playerY, '#5ad1ff', 18, 1.2);
+            shake(4, 0.2);
+          } else {
+            burst(player.x, playerY, '#ff6fa8', 26, 1.6);
+            shake(9, 0.35);
+            endGame();
+            return;
+          }
+        }
+      }
+    }
+
+    pickups = pickups.filter(p => {
+      if (p.lane !== player.lane) return true;
+      const dy = p.y - playerY;
+      if (dy > -24 && dy < 24) {
+        if (p.type === 'shield') { shieldActive = true; sfxPickShield(); burst(player.x, playerY, '#5ad1ff', 14, 1); }
+        if (p.type === 'slow') { slowMoT = 3.2; sfxPickSlow(); burst(player.x, playerY, '#ffe25a', 14, 1); }
+        if (p.type === 'multi') { multiT = 5; multiVal = 2; sfxPickMulti(); burst(player.x, playerY, '#9b5aff', 14, 1); }
+        return false;
+      }
+      return true;
+    });
+
+    particles.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= p.decay;
+    });
+    particles = particles.filter(p => p.life > 0);
+
+    if (shakeT > 0) shakeT -= dt;
+
+    score += Math.round((1 + combo * 0.08) * comboMult * multiVal * dt * 60);
+  }
+
+  // ---------- draw ----------
+  function draw() {
+    ctx.save();
+    if (shakeT > 0) {
+      const m = shakeMag * (shakeT / 0.35);
+      ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m);
+    }
+
+    ctx.clearRect(-20, -20, W + 40, H + 40);
+
+    // lane dividers
+    for (let l = 1; l < LANES; l++) {
+      ctx.strokeStyle = 'rgba(255,111,168,0.12)';
+      ctx.beginPath();
+      ctx.moveTo(l * laneWidth, 0);
+      ctx.lineTo(l * laneWidth, H);
+      ctx.stroke();
+    }
+
+    // speed lines background
+    const lineSpacing = 40;
+    const offset = (frame * 3) % lineSpacing;
+    ctx.strokeStyle = 'rgba(255,111,168,0.05)';
+    for (let y = -lineSpacing; y < H; y += lineSpacing) {
+      ctx.beginPath();
+      ctx.moveTo(0, y + offset);
+      ctx.lineTo(W, y + offset);
+      ctx.stroke();
+    }
+
+    // obstacles
+    obstacles.forEach(o => {
+      ctx.fillStyle = o.hit ? 'rgba(255,111,168,0.2)' : '#ff6fa8';
+      const x = laneX(o.lane);
+      roundRect(x - o.w / 2, o.y - o.h / 2, o.w, o.h, 8);
+      ctx.fill();
+    });
+
+    // pickups
+    pickups.forEach(p => {
+      const colors = { shield: '#5ad1ff', slow: '#ffe25a', multi: '#9b5aff' };
+      ctx.save();
+      ctx.shadowColor = colors[p.type];
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = colors[p.type];
+      ctx.beginPath();
+      ctx.arc(laneX(p.lane), p.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // particles
+    particles.forEach(p => {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+
+    // player
+    if (state === STATE.PLAY || state === STATE.PAUSE) {
+      ctx.save();
+      if (shieldActive) {
+        ctx.strokeStyle = '#5ad1ff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(player.x, playerY, playerR + 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.shadowColor = '#ff6fa8';
+      ctx.shadowBlur = multiT > 0 ? 18 : 8;
+      ctx.fillStyle = multiT > 0 ? '#9b5aff' : '#fdeef3';
+      ctx.beginPath();
+      ctx.arc(player.x, playerY, playerR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    document.getElementById('score').textContent = score;
+    const comboEl = document.getElementById('combo');
+    if (comboMult > 1) {
+      comboEl.classList.add('show');
+      document.getElementById('comboVal').textContent = comboMult.toFixed(1);
+    } else {
+      comboEl.classList.remove('show');
+    }
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function loop(t) {
+    if (state !== STATE.PLAY) {
+      draw();
+      return;
+    }
+    const dt = Math.min(0.05, (t - lastT) / 1000);
+    lastT = t;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  draw();
 })();
 </script>
 </body>
