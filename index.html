@@ -654,7 +654,9 @@
     get sync() { return modelSync(); },
     get pref() { return modelPref.slice(); },
     get playerLane() { return player.lane; },
-    get obstacleCount() { return obstacles.length; }
+    get obstacleCount() { return obstacles.length; },
+    get obstacles() { return obstacles.map(o => ({ lane: o.lane, y: o.y })); },
+    setLane(l) { player.lane = l; player.targetX = laneX(l); }
   };
 })();
 </script>
