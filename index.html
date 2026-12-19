@@ -142,6 +142,7 @@
   <div id="hud">
     <div>SCORE <b id="score">0</b></div>
     <div id="combo">COMBO x<span id="comboVal">1</span></div>
+    <div>AI SYNC <b id="sync">0%</b></div>
     <div>BEST <b id="best">0</b></div>
   </div>
 
@@ -151,7 +152,7 @@
 
     <div class="screen show" id="startScreen">
       <h2>ECHOLANE</h2>
-      <p>Switch lanes to dodge. Grab pink orbs for shield, slow-mo, and score multiplier. Survive.</p>
+      <p>Switch lanes to dodge. There's a model behind this watching which lane you favor. The longer you survive, the more it reads you, and the more it takes that lane away.</p>
       <div class="legend">
         <span><i class="dot" style="background:#ff6fa8"></i>block</span>
         <span><i class="dot" style="background:#5ad1ff"></i>shield</span>
@@ -234,6 +235,52 @@
     renderMute();
   });
 
+  // ---------- adaptive lane model ----------
+  // Ported from model/adaptive_profile.py (prototyped and verified there first).
+  // Tracks which lane the player tends to end up in via an exponential moving
+  // average, then biases which lane gets left open so that lane becomes
+  // scarcer the more confidently the model has you pegged.
+  const MODEL_ALPHA = 0.18;
+  const MODEL_RAMP_WAVES = 40;
+  const MODEL_SYNC_CAP = 0.85;
+  let modelPref, modelWaves, observedWaveIds, waveCounter;
+
+  function modelReset() {
+    modelPref = [1 / LANES, 1 / LANES, 1 / LANES];
+    modelWaves = 0;
+    observedWaveIds = new Set();
+    waveCounter = 0;
+  }
+
+  function modelObserve(lane) {
+    for (let l = 0; l < LANES; l++) {
+      const target = l === lane ? 1 : 0;
+      modelPref[l] = (1 - MODEL_ALPHA) * modelPref[l] + MODEL_ALPHA * target;
+    }
+    modelWaves++;
+  }
+
+  function modelSync() {
+    return Math.min(MODEL_SYNC_CAP, modelWaves / MODEL_RAMP_WAVES);
+  }
+
+  function modelOpenLaneWeights() {
+    const s = modelSync();
+    const w = modelPref.map(p => Math.max(0.05, 1 - s * p));
+    const total = w.reduce((a, b) => a + b, 0);
+    return w.map(x => x / total);
+  }
+
+  function weightedPick(weights) {
+    const r = Math.random() * weights.reduce((a, b) => a + b, 0);
+    let acc = 0;
+    for (let i = 0; i < weights.length; i++) {
+      acc += weights[i];
+      if (r <= acc) return i;
+    }
+    return weights.length - 1;
+  }
+
   // ---------- game state ----------
   let player, obstacles, pickups, particles, shakeT, shakeMag;
   let score, best, combo, comboMult, speed, frame, lastT;
@@ -261,6 +308,7 @@
     shieldActive = false;
     multiT = 0;
     multiVal = 1;
+    modelReset();
   }
   resetState();
 
@@ -308,16 +356,17 @@
 
   // ---------- spawning ----------
   function spawnWave() {
+    const waveId = waveCounter++;
     const pattern = Math.random();
     if (pattern < 0.65) {
-      const openLane = Math.floor(Math.random() * LANES);
+      const openLane = weightedPick(modelOpenLaneWeights());
       for (let l = 0; l < LANES; l++) {
         if (l === openLane) continue;
-        obstacles.push({ lane: l, y: -40, w: 46, h: 34 });
+        obstacles.push({ lane: l, y: -40, w: 46, h: 34, waveId });
       }
     } else {
       const blockedLane = Math.floor(Math.random() * LANES);
-      obstacles.push({ lane: blockedLane, y: -40, w: 46, h: 34 });
+      obstacles.push({ lane: blockedLane, y: -40, w: 46, h: 34, waveId });
     }
     if (Math.random() < 0.18) {
       const lanes = [0, 1, 2].filter(l => !obstacles.some(o => o.y < 0 && o.lane === l));
@@ -410,16 +459,23 @@
     if (spawnTimer >= spawnEvery) {
       spawnTimer = 0;
       spawnWave();
-      if (spawnEvery > 34) spawnEvery -= 0.5;
-      speed += 0.025;
+      if (spawnEvery > 50) spawnEvery -= 0.35;
+      speed = Math.min(5.4, speed + 0.018);
     }
 
     obstacles.forEach(o => o.y += effSpeed * dt * 60 / 1);
+    obstacles.forEach(o => {
+      const dy = o.y - playerY;
+      if (dy >= -4 && !observedWaveIds.has(o.waveId)) {
+        observedWaveIds.add(o.waveId);
+        modelObserve(player.lane);
+      }
+    });
     obstacles = obstacles.filter(o => {
       if (o.y > playerY + 60 && !o.passed) {
         o.passed = true;
         combo++;
-        comboMult = 1 + Math.floor(combo / 6) * 0.5;
+        comboMult = Math.min(4, 1 + Math.floor(combo / 6) * 0.5);
       }
       return o.y < H + 60;
     });
@@ -438,6 +494,7 @@
             burst(player.x, playerY, '#5ad1ff', 18, 1.2);
             shake(4, 0.2);
           } else {
+            sfxHit();
             burst(player.x, playerY, '#ff6fa8', 26, 1.6);
             shake(9, 0.35);
             endGame();
@@ -556,6 +613,7 @@
     ctx.restore();
 
     document.getElementById('score').textContent = score;
+    document.getElementById('sync').textContent = Math.round(modelSync() * 100) + '%';
     const comboEl = document.getElementById('combo');
     if (comboMult > 1) {
       comboEl.classList.add('show');
