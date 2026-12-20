@@ -459,7 +459,7 @@
     if (spawnTimer >= spawnEvery) {
       spawnTimer = 0;
       spawnWave();
-      if (spawnEvery > 50) spawnEvery -= 0.35;
+      spawnEvery = Math.max(50, spawnEvery - 0.35);
       speed = Math.min(5.4, speed + 0.018);
     }
 
@@ -646,18 +646,6 @@
   }
 
   draw();
-
-  window.__echolaneDebug = {
-    get score() { return score; },
-    get speed() { return speed; },
-    get spawnEvery() { return spawnEvery; },
-    get sync() { return modelSync(); },
-    get pref() { return modelPref.slice(); },
-    get playerLane() { return player.lane; },
-    get obstacleCount() { return obstacles.length; },
-    get obstacles() { return obstacles.map(o => ({ lane: o.lane, y: o.y })); },
-    setLane(l) { player.lane = l; player.targetX = laneX(l); }
-  };
 })();
 </script>
 </body>
